@@ -1,11 +1,140 @@
 <!DOCTYPE html>
-<html>
+<html lang="id">
 <head>
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
-    <meta http-equiv="Refresh" content="0; url='https://example.com/'" />
-    <script>window.location.replace("https://example.com/");</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radio Saya</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(135deg,#1e1b4b,#0f172a);font-family:system-ui,sans-serif;color:#e2e8f0}
+  .radio{width:min(440px,92vw);background:#1e293b;border-radius:24px;padding:24px;
+    box-shadow:0 20px 50px rgba(0,0,0,.5)}
+  h1{margin:0 0 4px;font-size:1.4rem;text-align:center}
+  .now{text-align:center;color:#94a3b8;font-size:.9rem;margin-bottom:12px;min-height:1.2em;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  canvas{width:100%;height:90px;background:#0f172a;border-radius:12px}
+  .row{margin:14px 0}
+  label{display:flex;justify-content:space-between;font-size:.85rem;margin-bottom:4px}
+  input[type=range]{width:100%;accent-color:#f59e0b}
+  .btns{display:flex;gap:8px;justify-content:center}
+  button,.file{background:#f59e0b;color:#111;border:0;border-radius:12px;padding:10px 16px;
+    font-weight:600;cursor:pointer}
+  button:hover,.file:hover{background:#fbbf24}
+  .file{display:block;text-align:center;margin-bottom:10px}
+  input[type=file]{display:none}
+  ul{list-style:none;padding:0;margin:12px 0 0;max-height:160px;overflow:auto}
+  li{padding:8px 10px;border-radius:8px;cursor:pointer;font-size:.9rem}
+  li:hover{background:#334155}
+  li.active{background:#f59e0b33;color:#fbbf24}
+  audio{width:100%;margin-top:10px}
+</style>
 </head>
-<body style="margin:0;padding:0;background-color:#ffffff;display:flex;justify-content:center;align-items:center;height:100vh;font-family:sans-serif;">
-    Redirecting...
+<body>
+<div class="radio">
+  <h1>📻 Radio Saya</h1>
+  <div class="now" id="now">Belum ada lagu dipilih</div>
+  <canvas id="viz" width="400" height="90"></canvas>
+
+  <div class="row">
+    <label class="file">📂 Pilih File Lagu
+      <input type="file" id="file" accept="audio/*" multiple>
+    </label>
+    <audio id="audio" controls></audio>
+  </div>
+
+  <div class="btns">
+    <button id="prev">⏮</button>
+    <button id="play">▶/⏸</button>
+    <button id="next">⏭</button>
+  </div>
+
+  <div class="row">
+    <label>🔊 Volume <span id="vv">70%</span></label>
+    <input type="range" id="vol" min="0" max="100" value="70">
+  </div>
+  <div class="row">
+    <label>🎚️ Bass <span id="bv">0 dB</span></label>
+    <input type="range" id="bass" min="0" max="20" value="0">
+  </div>
+
+  <ul id="list"></ul>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const audio = $('audio'), list = $('list');
+let tracks = [], idx = -1, ctx, gain, bassF, analyser;
+
+function setupAudio(){
+  if(ctx) return;
+  ctx = new (window.AudioContext||window.webkitAudioContext)();
+  const src = ctx.createMediaElementSource(audio);
+  bassF = ctx.createBiquadFilter();
+  bassF.type = 'lowshelf'; bassF.frequency.value = 200; bassF.gain.value = +$('bass').value;
+  gain = ctx.createGain(); gain.gain.value = $('vol').value/100;
+  analyser = ctx.createAnalyser(); analyser.fftSize = 128;
+  src.connect(bassF).connect(gain).connect(analyser).connect(ctx.destination);
+  draw();
+}
+
+$('file').onchange = e => {
+  const files = [...e.target.files];
+  files.forEach(f => tracks.push({name:f.name.replace(/.[^.]+$/,''), url:URL.createObjectURL(f)}));
+  render();
+  if(idx<0 && tracks.length) load(0);
+};
+
+function render(){
+  list.innerHTML = '';
+  tracks.forEach((t,i)=>{
+    const li = document.createElement('li');
+    li.textContent = (i+1)+'. '+t.name;
+    if(i===idx) li.className='active';
+    li.onclick = () => load(i);
+    list.appendChild(li);
+  });
+}
+
+function load(i){
+  setupAudio();
+  if(ctx.state==='suspended') ctx.resume();
+  idx = i;
+  audio.src = tracks[i].url;
+  audio.play();
+  $('now').textContent = '🎵 ' + tracks[i].name;
+  render();
+}
+
+$('play').onclick = () => { if(!tracks.length) return; setupAudio(); ctx.resume(); audio.paused ? audio.play() : audio.pause(); };
+$('next').onclick = () => tracks.length && load((idx+1)%tracks.length);
+$('prev').onclick = () => tracks.length && load((idx-1+tracks.length)%tracks.length);
+audio.onended = () => $('next').click();
+
+$('vol').oninput = e => {
+  $('vv').textContent = e.target.value+'%';
+  if(gain) gain.gain.value = e.target.value/100; else audio.volume = e.target.value/100;
+};
+$('bass').oninput = e => {
+  $('bv').textContent = e.target.value+' dB';
+  if(bassF) bassF.gain.value = +e.target.value;
+};
+
+function draw(){
+  const c = $('viz'), g = c.getContext('2d');
+  const data = new Uint8Array(analyser.frequencyBinCount);
+  (function loop(){
+    requestAnimationFrame(loop);
+    analyser.getByteFrequencyData(data);
+    g.clearRect(0,0,c.width,c.height);
+    const w = c.width/data.length;
+    data.forEach((v,i)=>{
+      const h = v/255*c.height;
+      g.fillStyle = `hsl(${40-i*0.3},90%,55%)`;
+      g.fillRect(i*w, c.height-h, w-2, h);
+    });
+  })();
+}
+</script>
 </body>
 </html>

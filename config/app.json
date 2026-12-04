@@ -1,6 +1,10 @@
 {
-  "appName": "Web App",
-  "packageName": "com.example.webapp",
-  "orientation": "auto",
-  "permissions": ["internet", "network_state"]
+  "appName": "Radio",
+  "packageName": "com.web2apk.radiodbk3",
+  "orientation": "portrait",
+  "permissions": [
+    "notification",
+    "wifi_state",
+    "wake_lock"
+  ]
 }
